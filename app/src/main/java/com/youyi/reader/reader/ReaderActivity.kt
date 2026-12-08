@@ -182,20 +182,26 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun initByBookId(bookId: Long) {
         lifecycleScope.launch {
-            book = repo.book(bookId)
-            if (book == null) { toast("书籍不存在"); finish(); return@launch }
-            binding.bookTitleText.text = book!!.title
-            refreshChapters()
-            val targetIdx = intent.getIntExtra(EXTRA_CHAPTER_INDEX, book!!.lastReadChapterIndex)
-                .coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
-            // 位置语义统一为千分比：书签传入优先，否则用书籍进度；分页/滚动两种模式通用，
-            // 彻底消除"页码被当成像素"的历史歧义
-            pendingPermille = if (intent.hasExtra(EXTRA_PERMILLE))
-                intent.getIntExtra(EXTRA_PERMILLE, 0).coerceIn(0, 1000)
-            else book!!.lastReadPermille.coerceIn(0, 1000)
-            pendingPermilleChapter = targetIdx
-            currentPageIndex = 0
-            loadChapter(targetIdx, restorePosition = true)
+            try {
+                book = repo.book(bookId)
+                if (book == null) { toast("书籍不存在"); finish(); return@launch }
+                binding.bookTitleText.text = book!!.title
+                refreshChapters()
+                val targetIdx = intent.getIntExtra(EXTRA_CHAPTER_INDEX, book!!.lastReadChapterIndex)
+                    .coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
+                // 位置语义统一为千分比：书签传入优先，否则用书籍进度；分页/滚动两种模式通用，
+                // 彻底消除"页码被当成像素"的历史歧义
+                pendingPermille = if (intent.hasExtra(EXTRA_PERMILLE))
+                    intent.getIntExtra(EXTRA_PERMILLE, 0).coerceIn(0, 1000)
+                else book!!.lastReadPermille.coerceIn(0, 1000)
+                pendingPermilleChapter = targetIdx
+                currentPageIndex = 0
+                loadChapter(targetIdx, restorePosition = true)
+            } catch (e: Exception) {
+                // 兜底：任何异常都不允许把用户弹回桌面，改为页内错误提示
+                showLoading(false)
+                showError("打开书籍失败：${e.message}\n点按重试")
+            }
         }
     }
 
@@ -341,91 +347,120 @@ class ReaderActivity : AppCompatActivity() {
         binding.pagePager.post {
             if (seq != renderSeq) return@post
             if (isFinishing || isDestroyed) return@post
-            val metrics = resources.displayMetrics
-            val marginPx = ReaderSettings.pageMargin(this) * metrics.density.toInt()
-            // 扣除全屏安全区内边距，保证页底正文不被刘海/手势条裁切
-            val width = binding.pagePager.width - binding.pagePager.paddingLeft -
-                binding.pagePager.paddingRight - marginPx * 2
-            val height = binding.pagePager.height - binding.pagePager.paddingTop -
-                binding.pagePager.paddingBottom - marginPx * 2
-            if (width <= 0 || height <= 0) { renderContentRetryLater(); return@post }
+            try {
+                val metrics = resources.displayMetrics
+                val marginPx = ReaderSettings.pageMargin(this) * metrics.density.toInt()
+                // 扣除全屏安全区内边距，保证页底正文不被刘海/手势条裁切
+                val width = binding.pagePager.width - binding.pagePager.paddingLeft -
+                    binding.pagePager.paddingRight - marginPx * 2
+                val height = binding.pagePager.height - binding.pagePager.paddingTop -
+                    binding.pagePager.paddingBottom - marginPx * 2
+                if (width <= 0 || height <= 0) { renderContentRetryLater(); return@post }
 
-            lifecycleScope.launch(Dispatchers.Default) {
-                val title = chapters.getOrNull(currentChapterIndex)?.title ?: ""
-                val pages = Paginator.paginate(
-                    content = chapterContent,
-                    chapterTitle = title,
-                    contentWidthPx = width,
-                    contentHeightPx = height,
-                    fontSizePx = ReaderSettings.fontSize(this@ReaderActivity) * metrics.scaledDensity,
-                    lineSpacingMult = ReaderSettings.lineSpacing(this@ReaderActivity),
-                    paraSpacingPx = (ReaderSettings.paraSpacing(this@ReaderActivity) * metrics.density).toInt(),
-                    includeTail = true
-                )
-                withContext(Dispatchers.Main) {
-                    // 序号守卫：分页期间若又触发重排，本次结果作废
-                    if (seq != renderSeq) return@withContext
-                    // 视口快照校验：分页所依据的宽高若已变化，结果与当前视口不匹配，同样作废
-                    val curW = binding.pagePager.width - binding.pagePager.paddingLeft -
-                        binding.pagePager.paddingRight - marginPx * 2
-                    val curH = binding.pagePager.height - binding.pagePager.paddingTop -
-                        binding.pagePager.paddingBottom - marginPx * 2
-                    if (curW != width || curH != height) {
-                        renderContent(restorePosition)
-                        return@withContext
+                lifecycleScope.launch(Dispatchers.Default) {
+                    try {
+                        val title = chapters.getOrNull(currentChapterIndex)?.title ?: ""
+                        val pages = Paginator.paginate(
+                            content = chapterContent,
+                            chapterTitle = title,
+                            contentWidthPx = width,
+                            contentHeightPx = height,
+                            fontSizePx = ReaderSettings.fontSize(this@ReaderActivity) * metrics.scaledDensity,
+                            lineSpacingMult = ReaderSettings.lineSpacing(this@ReaderActivity),
+                            paraSpacingPx = (ReaderSettings.paraSpacing(this@ReaderActivity) * metrics.density).toInt(),
+                            includeTail = true
+                        )
+                        withContext(Dispatchers.Main) {
+                            try {
+                                // 序号守卫：分页期间若又触发重排，本次结果作废
+                                if (seq != renderSeq) return@withContext
+                                // 视口快照校验：分页所依据的宽高若已变化，结果与当前视口不匹配，同样作废
+                                val curW = binding.pagePager.width - binding.pagePager.paddingLeft -
+                                    binding.pagePager.paddingRight - marginPx * 2
+                                val curH = binding.pagePager.height - binding.pagePager.paddingTop -
+                                    binding.pagePager.paddingBottom - marginPx * 2
+                                if (curW != width || curH != height) {
+                                    renderContent(restorePosition)
+                                    return@withContext
+                                }
+                                showLoading(false)
+                                // 空页保护：pages 为空时 coerceIn(0, -1) 会抛异常导致闪退
+                                if (pages.isEmpty()) {
+                                    showError("本章暂无可显示内容\n点按重试")
+                                    return@withContext
+                                }
+                                // 渲染成功：重置布局重试计数，避免多次异常累积后误报"布局未就绪"
+                                renderRetry = 0
+                                pageAdapter.applySettings()
+                                pageAdapter.pages = pages
+                                val last = pages.size - 1
+                                // 位置恢复：千分比 → 页码（跨模式统一语义）
+                                val target = if (restorePosition && pendingPermille >= 0 &&
+                                    pendingPermilleChapter == currentChapterIndex
+                                ) {
+                                    val p = pendingPermille.coerceIn(0, 1000)
+                                    pendingPermille = -1
+                                    pendingPermilleChapter = -1
+                                    (last * p / 1000).coerceIn(0, last)
+                                } else {
+                                    currentPageIndex.coerceIn(0, last)
+                                }
+                                currentPageIndex = target
+                                binding.pagePager.setCurrentItem(target, false)
+                                updateProgressText()
+                                saveProgress()
+                            } catch (e: Exception) {
+                                showLoading(false)
+                                showError("渲染失败：${e.message}\n点按重试")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            showLoading(false)
+                            showError("分页失败：${e.message}\n点按重试")
+                        }
                     }
-                    showLoading(false)
-                    // 渲染成功：重置布局重试计数，避免多次异常累积后误报"布局未就绪"
-                    renderRetry = 0
-                    pageAdapter.applySettings()
-                    pageAdapter.pages = pages
-                    // 位置恢复：千分比 → 页码（跨模式统一语义）
-                    val target = if (restorePosition && pendingPermille >= 0 &&
-                        pendingPermilleChapter == currentChapterIndex
-                    ) {
-                        val p = pendingPermille.coerceIn(0, 1000)
-                        pendingPermille = -1
-                        pendingPermilleChapter = -1
-                        ((pages.size - 1) * p / 1000).coerceIn(0, pages.size - 1)
-                    } else {
-                        currentPageIndex.coerceIn(0, pages.size - 1)
-                    }
-                    currentPageIndex = target
-                    binding.pagePager.setCurrentItem(target, false)
-                    updateProgressText()
-                    saveProgress()
                 }
+            } catch (e: Exception) {
+                showLoading(false)
+                showError("渲染失败：${e.message}\n点按重试")
             }
         }
     }
 
     /** 滚动模式渲染：直接填充正文，不依赖分页与视图宽高测量，永不卡加载 */
     private fun renderScrollContent(restorePosition: Boolean) {
-        val title = chapters.getOrNull(currentChapterIndex)?.title ?: ""
-        val pair = ReaderSettings.bgColors(this, ReaderSettings.bgMode(this))
-        binding.scrollModeText.text = title + "\n\n" + chapterContent
-        binding.scrollModeText.textSize = ReaderSettings.fontSize(this).toFloat()
-        binding.scrollModeText.setTextColor(pair.second)
-        binding.scrollModeText.setLineSpacing(0f, ReaderSettings.lineSpacing(this))
-        binding.scrollModeView.setBackgroundColor(pair.first)
-        if (restorePosition && pendingPermille >= 0 && pendingPermilleChapter == currentChapterIndex) {
-            // 位置恢复：千分比 → scrollY；等测量与布局完成后再跳转，否则会被当前可滚动范围截断
-            val p = pendingPermille.coerceIn(0, 1000)
-            pendingPermille = -1
-            pendingPermilleChapter = -1
-            binding.scrollModeView.doOnPreDraw {
-                val maxScroll = (binding.scrollModeText.height - binding.scrollModeView.height).coerceAtLeast(0)
-                binding.scrollModeView.scrollTo(0, maxScroll * p / 1000)
+        try {
+            val title = chapters.getOrNull(currentChapterIndex)?.title ?: ""
+            val pair = ReaderSettings.bgColors(this, ReaderSettings.bgMode(this))
+            binding.scrollModeText.text = title + "\n\n" + chapterContent
+            binding.scrollModeText.textSize = ReaderSettings.fontSize(this).toFloat()
+            binding.scrollModeText.setTextColor(pair.second)
+            binding.scrollModeText.setLineSpacing(0f, ReaderSettings.lineSpacing(this))
+            binding.scrollModeView.setBackgroundColor(pair.first)
+            if (restorePosition && pendingPermille >= 0 && pendingPermilleChapter == currentChapterIndex) {
+                // 位置恢复：千分比 → scrollY；等测量与布局完成后再跳转，否则会被当前可滚动范围截断
+                val p = pendingPermille.coerceIn(0, 1000)
+                pendingPermille = -1
+                pendingPermilleChapter = -1
+                binding.scrollModeView.doOnPreDraw {
+                    val maxScroll = (binding.scrollModeText.height - binding.scrollModeView.height).coerceAtLeast(0)
+                    binding.scrollModeView.scrollTo(0, maxScroll * p / 1000)
+                }
+            } else if (!restorePosition) {
+                // 主动换章：回到章节开头
+                binding.scrollModeView.scrollTo(0, 0)
             }
-        } else if (!restorePosition) {
-            // 主动换章：回到章节开头
-            binding.scrollModeView.scrollTo(0, 0)
+            // restorePosition 且无待恢复位置时：保持当前滚动位置不动（设置变更重渲染不打断阅读）
+            showLoading(false)
+            updateProgressText()
+            saveProgress()
+            binding.scrollModeView.post { updateFloatNextVisibility() }
+        } catch (e: Exception) {
+            // 兜底：渲染链路任何异常都转为页内提示，不再闪退
+            showLoading(false)
+            showError("渲染失败：${e.message}\n点按重试")
         }
-        // restorePosition 且无待恢复位置时：保持当前滚动位置不动（设置变更重渲染不打断阅读）
-        showLoading(false)
-        updateProgressText()
-        saveProgress()
-        binding.scrollModeView.post { updateFloatNextVisibility() }
     }
 
     /**

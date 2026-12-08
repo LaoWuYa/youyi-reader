@@ -22,6 +22,7 @@ import com.youyi.reader.importlocal.ImportLocalActivity
 import com.youyi.reader.reader.ReaderActivity
 import com.youyi.reader.rules.RuleEngine
 import com.youyi.reader.shelf.BookshelfActivity
+import com.youyi.reader.util.CrashLog
 import com.youyi.reader.web.WebBrowseActivity
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,36 @@ class MainActivity : AppCompatActivity() {
                 renderSources(sources)
             }
         }
+
+        // 上次若有闪退，直接把完整堆栈弹出来，便于无 adb 环境下定位问题
+        showCrashLogIfAny()
+    }
+
+    /** 若存在未读崩溃日志，展示堆栈（可一键复制），供定位闪退原因 */
+    private fun showCrashLogIfAny() {
+        val file = CrashLog.latest(this) ?: return
+        val text = CrashLog.read(file)
+        val scroll = android.widget.ScrollView(this)
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 11f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(0xFF333333.toInt())
+            setPadding(24, 16, 24, 16)
+        }
+        scroll.addView(tv)
+        AlertDialog.Builder(this)
+            .setTitle("检测到上次闪退")
+            .setView(scroll)
+            .setPositiveButton("复制日志") { _, _ ->
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
+                toast("日志已复制，请粘贴发给我")
+            }
+            .setNegativeButton("清除并关闭") { _, _ -> CrashLog.clear(this) }
+            .setCancelable(false)
+            .show()
     }
 
     private fun openUrl() {
