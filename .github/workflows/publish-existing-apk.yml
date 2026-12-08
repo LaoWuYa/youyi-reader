@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.head_commit.message != 'chore: add APK artifact binary'
+    if: "github.event.head_commit.message != 'chore: add APK artifact binary'"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout publish branch
