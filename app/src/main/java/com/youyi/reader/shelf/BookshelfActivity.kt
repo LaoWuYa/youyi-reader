@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.youyi.reader.App
 import com.youyi.reader.R
-import com.youyi.reader.App
 import com.youyi.reader.data.Book
 import com.youyi.reader.databinding.ActivityBookshelfBinding
 import com.youyi.reader.reader.ReaderActivity
