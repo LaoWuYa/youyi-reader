@@ -1,0 +1,12 @@
+[
+  {
+    "name": "速读谷",
+    "hosts": ["www.suduguu.com", "suduguu.com"],
+    "bookUrlPattern": "^https?://[^/]+/\\d+/?$",
+    "chapterUrlPattern": "^https?://[^/]+/\\d+/\\d+(-\\d+)?\\.html$",
+    "chapterListSelector": "div#list.dir a[href$=.html]",
+    "contentSelector": "div.con",
+    "bookTitleSelector": "div.submenu h1 a",
+    "nextPageContains": "下一页"
+  }
+]

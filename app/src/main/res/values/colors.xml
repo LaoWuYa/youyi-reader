@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#4A7DFF</color>
+    <color name="primary_dark">#3563D9</color>
+    <color name="bg_app">#EEF1F5</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="text_main">#1A1A1A</color>
+    <color name="text_sub">#888888</color>
+    <color name="divider">#EEEEEE</color>
+    <color name="ic_launcher_background">#4A7DFF</color>
+    <color name="read_bg_white">#FFFFFF</color>
+    <color name="read_text_white">#333333</color>
+    <color name="read_bg_green">#E3F1E4</color>
+    <color name="read_text_green">#3B4A3C</color>
+    <color name="read_bg_paper">#F7F3E9</color>
+    <color name="read_text_paper">#4A4132</color>
+    <color name="read_bg_night">#1A1A1E</color>
+    <color name="read_text_night">#999999</color>
+</resources>

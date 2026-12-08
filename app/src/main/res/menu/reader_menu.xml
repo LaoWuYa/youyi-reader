@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menuToggleShelf" android:title="加入书架" />
+    <item android:id="@+id/menuDownload" android:title="下载本书" />
+    <item android:id="@+id/menuOpenWeb" android:title="网页模式打开" />
+</menu>
