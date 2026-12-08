@@ -100,13 +100,14 @@ class ReaderActivity : AppCompatActivity() {
     private var contentReady = false
     private val hideHandler = Handler(Looper.getMainLooper())
     private val hideBarsRunnable = Runnable { setBarsVisible(false) }
-    /** 全屏时点击正文切换工具栏显隐；非全屏不拦截，原有操作不受影响 */
-    private val tapDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            if (fullScreen) toggleBars()
-            return false
-        }
-    })
+    /**
+     * 全屏时点击正文切换工具栏显隐；非全屏不拦截，原有操作不受影响。
+     *
+     * 必须在 onCreate 里创建：Activity 处于「实例化」阶段（Class.newInstance）时，
+     * Context 尚未 attach，此时 new GestureDetector(this) 内部会调用 getResources()，
+     * 在 Android 15 上直接抛 NullPointerException 导致「点开就闪退」。
+     */
+    private lateinit var tapDetector: GestureDetector
 
     private val tocLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -119,6 +120,14 @@ class ReaderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // 手势检测器必须在 Context attach 之后（onCreate）创建，否则实例化阶段会 NPE 闪退
+        tapDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (fullScreen) toggleBars()
+                return false
+            }
+        })
 
         pageAdapter = PageAdapter(this) { nextChapter() }
         binding.pagePager.adapter = pageAdapter
