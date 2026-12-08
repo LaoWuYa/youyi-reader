@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menuFullScreen" android:title="全屏阅读" />
+    <item android:id="@+id/menuRefresh" android:title="刷新本章" />
+    <item android:id="@+id/menuSwitchSource" android:title="换源" />
+    <item android:id="@+id/menuRollbackSource" android:title="回滚到上一来源" />
     <item android:id="@+id/menuToggleShelf" android:title="加入书架" />
     <item android:id="@+id/menuDownload" android:title="下载本书" />
     <item android:id="@+id/menuOpenWeb" android:title="网页模式打开" />

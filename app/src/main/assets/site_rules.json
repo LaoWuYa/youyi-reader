@@ -1,12 +1,14 @@
 [
   {
     "name": "速读谷",
-    "hosts": ["www.suduguu.com", "suduguu.com"],
+    "hosts": ["www.suduguu.com", "suduguu.com", "www.sudugu.co", "sudugu.co", "www.sudugu.cc", "sudugu.cc"],
     "bookUrlPattern": "^https?://[^/]+/\\d+/?$",
     "chapterUrlPattern": "^https?://[^/]+/\\d+/\\d+(-\\d+)?\\.html$",
     "chapterListSelector": "div#list.dir a[href$=.html]",
     "contentSelector": "div.con",
     "bookTitleSelector": "div.submenu h1 a",
-    "nextPageContains": "下一页"
+    "nextPageContains": "下一页",
+    "searchUrl": "https://{host}/modules/article/search.php?searchtype=articlename&searchkey={keyword}",
+    "authorSelector": "a[href*='/modules/article/authorarticle.php']"
   }
 ]

@@ -37,7 +37,8 @@ class BookmarksActivity : AppCompatActivity() {
                 val intent = Intent(this, ReaderActivity::class.java)
                 intent.putExtra(ReaderActivity.EXTRA_BOOK_ID, bm.bookId)
                 intent.putExtra(ReaderActivity.EXTRA_CHAPTER_INDEX, bm.chapterIndex)
-                intent.putExtra(ReaderActivity.EXTRA_PAGE_INDEX, bm.pageIndex)
+                // 位置语义统一为章节内千分比，分页/滚动通用，无需再传翻页模式
+                intent.putExtra(ReaderActivity.EXTRA_PERMILLE, bm.permille)
                 startActivity(intent)
             },
             onDelete = { bm ->

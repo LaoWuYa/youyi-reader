@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.youyi.reader.App
 import com.youyi.reader.R
+import com.youyi.reader.App
 import com.youyi.reader.data.Book
 import com.youyi.reader.databinding.ActivityBookshelfBinding
 import com.youyi.reader.reader.ReaderActivity
@@ -97,8 +98,8 @@ class BookshelfActivity : AppCompatActivity() {
 
     private fun removeBook(book: Book) {
         lifecycleScope.launch {
-            db.chapterDao().deleteOfBook(book.id)
-            db.bookDao().delete(book)
+            // 仓库统一事务清理：章节、书签、换源日志、书籍本体一并删除
+            (application as App).repo.deleteBook(book.id)
             Toast.makeText(this@BookshelfActivity, "已移除", Toast.LENGTH_SHORT).show()
         }
     }

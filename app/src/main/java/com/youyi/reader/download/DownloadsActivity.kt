@@ -47,6 +47,18 @@ class DownloadsActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 每次回到页面都从数据库重建/刷新下载记录。
+     * 旧版只在 onCreate 重建：Activity 复用时返回页面不会刷新，
+     * 下载完成或换源清缓存后记录与实际不一致。
+     */
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            DownloadEngine.rebuildFromDb(this@DownloadsActivity)
+        }
+    }
+
     class DownloadAdapter(
         private val onPause: (Long) -> Unit,
         private val onResume: (Long) -> Unit,
@@ -80,6 +92,7 @@ class DownloadsActivity : AppCompatActivity() {
                 DownloadEngine.Status.RUNNING -> "下载中"
                 DownloadEngine.Status.PAUSED -> "已暂停"
                 DownloadEngine.Status.DONE -> "已完成"
+                DownloadEngine.Status.PARTIAL -> "部分完成"
                 DownloadEngine.Status.CANCELLED -> "已取消"
             }
             val failText = if (t.failed > 0) " · 失败 ${t.failed} 章" else ""
@@ -88,12 +101,14 @@ class DownloadsActivity : AppCompatActivity() {
             holder.action.text = when (t.status) {
                 DownloadEngine.Status.RUNNING -> "暂停"
                 DownloadEngine.Status.PAUSED -> "继续"
+                DownloadEngine.Status.PARTIAL -> "继续"
                 else -> "移除"
             }
             holder.action.setOnClickListener {
                 when (t.status) {
                     DownloadEngine.Status.RUNNING -> onPause(t.bookId)
                     DownloadEngine.Status.PAUSED -> onResume(t.bookId)
+                    DownloadEngine.Status.PARTIAL -> onResume(t.bookId)
                     else -> onCancel(t.bookId)
                 }
             }

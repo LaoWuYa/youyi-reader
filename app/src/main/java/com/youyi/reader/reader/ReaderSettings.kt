@@ -20,8 +20,8 @@ object ReaderSettings {
     fun pageMargin(context: Context): Int = sp(context).getInt("pageMargin", 16)
     fun setPageMargin(context: Context, v: Int) = sp(context).edit().putInt("pageMargin", v).apply()
 
-    // 翻页模式: 0=上下(默认) 1=左右 2=仿真 3=滚动
-    fun pageMode(context: Context): Int = sp(context).getInt("pageMode", 0)
+    // 翻页模式: 0=上下 1=左右 2=仿真 3=滚动(默认)
+    fun pageMode(context: Context): Int = sp(context).getInt("pageMode", 3)
     fun setPageMode(context: Context, v: Int) = sp(context).edit().putInt("pageMode", v).apply()
 
     // 背景: 0=白纸 1=护眼 2=羊皮纸 3=夜间
@@ -43,4 +43,11 @@ object ReaderSettings {
         }
         return bg to text
     }
+
+    // 位置语义已统一为章节内千分比（Book.lastReadPermille / Bookmark.permille），
+    // 旧的按 scrollY 记录位置的接口已移除，避免两套语义并存。
+
+    // 全屏阅读模式：进入后隐藏导航/工具栏，点击正文可临时唤出，返回键退出；设置持久化
+    fun fullScreen(context: Context): Boolean = sp(context).getBoolean("fullScreen", false)
+    fun setFullScreen(context: Context, v: Boolean) = sp(context).edit().putBoolean("fullScreen", v).apply()
 }

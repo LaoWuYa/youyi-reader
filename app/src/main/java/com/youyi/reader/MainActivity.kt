@@ -2,15 +2,20 @@ package com.youyi.reader
 
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.youyi.reader.bookmark.BookmarksActivity
 import com.youyi.reader.data.Book
+import com.youyi.reader.data.SourceEntity
 import com.youyi.reader.databinding.ActivityMainBinding
 import com.youyi.reader.download.DownloadsActivity
 import com.youyi.reader.importlocal.ImportLocalActivity
@@ -46,10 +51,16 @@ class MainActivity : AppCompatActivity() {
         binding.entryImport.setOnClickListener {
             startActivity(Intent(this, ImportLocalActivity::class.java))
         }
+        binding.addSourceBtn.setOnClickListener { showSourceDialog(null) }
 
         lifecycleScope.launch {
             db.bookDao().allBooks().collect { books ->
                 renderShelfPreview(books.take(3))
+            }
+        }
+        lifecycleScope.launch {
+            db.sourceDao().all().collect { sources ->
+                renderSources(sources)
             }
         }
     }
@@ -63,7 +74,8 @@ class MainActivity : AppCompatActivity() {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             url = "https://$url"
         }
-        val rule = RuleEngine.match(this, url)
+        // 用 matchReadable：站内非书籍/章节页（首页、排行榜等）降级 WebView 浏览
+        val rule = RuleEngine.matchReadable(this, url)
         if (rule == null) {
             val intent = Intent(this, WebBrowseActivity::class.java)
             intent.putExtra(WebBrowseActivity.EXTRA_URL, url)
@@ -138,4 +150,145 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
+
+    // ---------------- 来源模块 ----------------
+
+    private fun renderSources(list: List<SourceEntity>) {
+        val container = binding.sourceList
+        container.removeAllViews()
+        binding.sourceEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+        list.forEach { s ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(com.youyi.reader.R.drawable.bg_card)
+                setPadding(12.dp, 10.dp, 12.dp, 10.dp)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.bottomMargin = 8.dp
+                layoutParams = lp
+                setOnClickListener { openSource(s.url) }
+                setOnLongClickListener { showSourceMenu(s); true }
+            }
+            row.addView(TextView(this).apply {
+                text = s.name
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(com.youyi.reader.R.color.text_main))
+            })
+            row.addView(TextView(this).apply {
+                text = s.url
+                textSize = 11f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(getColor(com.youyi.reader.R.color.text_sub))
+            })
+            container.addView(row)
+        }
+    }
+
+    /** 智能打开来源：书籍页/章节页直进阅读器，其他页面进带广告拦截的网页模式 */
+    private fun openSource(url0: String) {
+        var url = url0.trim()
+        if (url.isEmpty()) return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
+        if (RuleEngine.matchReadable(this, url) != null) {
+            startActivity(Intent(this, ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_URL, url))
+        } else {
+            startActivity(Intent(this, WebBrowseActivity::class.java).putExtra(WebBrowseActivity.EXTRA_URL, url))
+        }
+    }
+
+    private fun showSourceMenu(s: SourceEntity) {
+        val items = arrayOf("打开", "重命名", "修改网址", "删除")
+        AlertDialog.Builder(this)
+            .setTitle(s.name)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> openSource(s.url)
+                    1 -> showSingleFieldDialog("重命名", "备注名", s.name) { newName ->
+                        lifecycleScope.launch { db.sourceDao().update(s.copy(name = newName)) }
+                    }
+                    2 -> showSingleFieldDialog("修改网址", "来源网址", s.url) { newUrl ->
+                        lifecycleScope.launch { db.sourceDao().update(s.copy(url = normalizeUrl(newUrl))) }
+                    }
+                    3 -> AlertDialog.Builder(this)
+                        .setTitle("删除来源")
+                        .setMessage("确定删除「${s.name}」吗？")
+                        .setPositiveButton("删除") { _, _ ->
+                            lifecycleScope.launch { db.sourceDao().delete(s) }
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    /** 添加/编辑来源弹窗：备注名 + 网址两个字段 */
+    private fun showSourceDialog(existing: SourceEntity?) {
+        val nameInput = EditText(this).apply {
+            hint = "备注名（如：速读谷）"
+            setText(existing?.name ?: "")
+            textSize = 14f
+        }
+        val urlInput = EditText(this).apply {
+            hint = "来源网址（https://…）"
+            setText(existing?.url ?: "")
+            textSize = 14f
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20.dp, 12.dp, 20.dp, 0)
+            addView(nameInput)
+            addView(urlInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "添加来源" else "编辑来源")
+            .setView(layout)
+            .setPositiveButton("保存") { _, _ ->
+                val urlRaw = urlInput.text.toString().trim()
+                if (urlRaw.isEmpty()) { toast("请填写来源网址"); return@setPositiveButton }
+                val url = normalizeUrl(urlRaw)
+                val name = nameInput.text.toString().trim()
+                    .ifEmpty { Uri.parse(url).host ?: "未命名来源" }
+                lifecycleScope.launch {
+                    if (existing == null) {
+                        db.sourceDao().insert(SourceEntity(name = name, url = url))
+                        toast("来源已添加")
+                    } else {
+                        db.sourceDao().update(existing.copy(name = name, url = url))
+                        toast("来源已更新")
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showSingleFieldDialog(title: String, hint: String, current: String, onSave: (String) -> Unit) {
+        val input = EditText(this).apply {
+            this.hint = hint
+            setText(current)
+            textSize = 14f
+            setPadding(20.dp, 12.dp, 20.dp, 0)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton("保存") { _, _ ->
+                val v = input.text.toString().trim()
+                if (v.isEmpty()) toast("内容不能为空") else onSave(v)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun normalizeUrl(url: String): String {
+        return if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+    }
 }

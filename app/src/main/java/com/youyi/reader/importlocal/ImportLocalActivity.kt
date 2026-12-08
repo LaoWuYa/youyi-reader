@@ -8,15 +8,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.youyi.reader.App
 import com.youyi.reader.R
+import com.youyi.reader.App
 import com.youyi.reader.data.Book
 import com.youyi.reader.data.Chapter
 import com.youyi.reader.databinding.ActivityImportBinding
+import com.youyi.reader.rules.TextUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,18 +67,57 @@ class ImportLocalActivity : AppCompatActivity() {
         binding.importStatus.text = "正在导入 $name …"
         lifecycleScope.launch {
             try {
-                val parsed = withContext(Dispatchers.IO) { LocalBookParser.parse(this@ImportLocalActivity, uri, name) }
-                val bookId = db.bookDao().insert(
-                    Book(title = parsed.title, isLocal = true, coverColor = 0xFF7A7A7A.toInt())
-                )
-                val chapters = parsed.chapters.mapIndexed { i, pair ->
-                    Chapter(bookId = bookId, idx = i, title = pair.first, downloaded = true, content = pair.second)
+                val parsed = withContext(Dispatchers.IO) {
+                    LocalBookParser.parse(this@ImportLocalActivity, uri, name)
                 }
-                db.chapterDao().insertAll(chapters)
-                binding.importStatus.text = "✓ 《${parsed.title}》导入成功（${chapters.size} 章），已加入书架"
+                // 查重：同一本本地书重复导入会产生重复书架条目、进度分散
+                val dup = db.bookDao().localBooks().firstOrNull {
+                    normTitle(it.title) == normTitle(parsed.title)
+                }
+                if (dup != null) {
+                    binding.importStatus.text = "《${parsed.title}》已在书架中"
+                    AlertDialog.Builder(this@ImportLocalActivity)
+                        .setTitle("书籍已存在")
+                        .setMessage("书架中已有本地书《${dup.title}》。\n覆盖会删除旧书及其阅读进度、书签，且不可恢复。")
+                        .setPositiveButton("覆盖") { _, _ ->
+                            lifecycleScope.launch { replaceLocalBook(dup, parsed) }
+                        }
+                        .setNegativeButton("跳过", null)
+                        .show()
+                    return@launch
+                }
+                insertParsed(parsed)
             } catch (e: Exception) {
                 binding.importStatus.text = "导入失败：${e.message}"
             }
+        }
+    }
+
+    /** 书名归一化：统一走 TextUtil，避免与换源/书签的口径漂移 */
+    private fun normTitle(s: String): String = TextUtil.norm(s)
+
+    private suspend fun insertParsed(parsed: LocalBookParser.ParsedBook) {
+        val bookId = db.bookDao().insert(
+            Book(title = parsed.title, isLocal = true, coverColor = 0xFF7A7A7A.toInt())
+        )
+        val chapters = parsed.chapters.mapIndexed { i, pair ->
+            Chapter(
+                bookId = bookId, idx = i, title = pair.first,
+                downloaded = true, content = pair.second, sourceHost = ""
+            )
+        }
+        db.chapterDao().insertAll(chapters)
+        binding.importStatus.text = "✓ 《${parsed.title}》导入成功（${chapters.size} 章），已加入书架"
+    }
+
+    /** 覆盖导入：先由仓库统一清理旧书（章节/书签/换源日志），再写入新书 */
+    private suspend fun replaceLocalBook(old: Book, parsed: LocalBookParser.ParsedBook) {
+        try {
+            (application as App).repo.deleteBook(old.id)
+            insertParsed(parsed)
+            binding.importStatus.text = "✓ 已覆盖导入《${parsed.title}》"
+        } catch (e: Exception) {
+            binding.importStatus.text = "覆盖导入失败：${e.message}"
         }
     }
 

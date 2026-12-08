@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +29,35 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Package APK zip
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/youyi-reader-debug.apk
+          cd dist && zip -q youyi-reader-apk.zip youyi-reader-debug.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: youyi-reader-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish Release with APK zip
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: 构建 ${{ github.run_number }}
+          files: dist/youyi-reader-apk.zip
+          prerelease: true
+
+      - name: Publish APK zip to apk-builds branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan apk-builds
+          git rm -rf . > /dev/null 2>&1 || true
+          mkdir -p apk
+          cp dist/youyi-reader-apk.zip apk/
+          cp dist/youyi-reader-debug.apk apk/
+          git add apk
+          git commit -m "build: APK ${{ github.run_number }}"
+          git push --force origin apk-builds
