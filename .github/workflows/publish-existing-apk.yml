@@ -10,8 +10,13 @@ permissions:
 
 jobs:
   publish:
+    if: github.event.head_commit.message != 'chore: add APK artifact binary'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout publish branch
+        uses: actions/checkout@v4
+        with:
+          ref: tmp/publish-existing-apk
       - name: Download original artifact zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -19,13 +24,15 @@ jobs:
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/16153559296/zip" > youyi-reader-apk.zip
           echo "dd7a187f720269c468d70dc0e3ea2c844e1ed7765a0b3eb560c0469390bee712  youyi-reader-apk.zip" | sha256sum -c -
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit artifact zip
         run: |
           set -euo pipefail
-          if gh release view debug-apk >/dev/null 2>&1; then
-            gh release upload debug-apk youyi-reader-apk.zip --clobber
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add youyi-reader-apk.zip
+          if git diff --cached --quiet; then
+            echo "artifact zip already committed"
           else
-            gh release create debug-apk youyi-reader-apk.zip --title "右医阅读 Debug APK" --notes "来自 Actions run #1 的 youyi-reader-apk Artifact，保持原始 ZIP 校验值。"
+            git commit -m "chore: add APK artifact binary"
+            git push origin HEAD:tmp/publish-existing-apk
           fi
