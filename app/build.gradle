@@ -4,6 +4,28 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+/*
+ * 版本号策略（修复「新包无法覆盖安装」）：
+ *
+ * Android 要求新包的 versionCode 必须严格大于设备上已安装的版本。
+ * 之前 versionCode 写死为 1，每次构建产物版本号完全相同，
+ * 系统判定为「同一版本」，只能卸载重装（还会丢数据）。
+ *
+ * 现在让版本号随构建序号单调递增：
+ *   - CI：取 GitHub Actions 自动注入的 GITHUB_RUN_NUMBER（每次构建自动 +1）
+ *   - 本地：默认 0，可用 -PbuildNumber=123 手动指定，避免与 CI 撞号
+ *
+ * versionCode 从 1000 起步，确保远大于历史已安装的 1，可直接覆盖安装。
+ */
+def buildNumber = 0
+def envRunNumber = System.getenv('GITHUB_RUN_NUMBER')
+def propBuildNumber = project.findProperty('buildNumber')
+if (propBuildNumber != null && "${propBuildNumber}".isInteger()) {
+    buildNumber = "${propBuildNumber}" as Integer
+} else if (envRunNumber != null && envRunNumber.isInteger()) {
+    buildNumber = envRunNumber as Integer
+}
+
 android {
     namespace 'com.youyi.reader'
     compileSdk 34
@@ -12,8 +34,8 @@ android {
         applicationId "com.youyi.reader"
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 1000 + buildNumber
+        versionName "1.1.${buildNumber}"
     }
 
     buildTypes {

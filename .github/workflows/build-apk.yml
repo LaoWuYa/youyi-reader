@@ -29,11 +29,26 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Show APK version
+        run: |
+          AAPT=$(ls -1 $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
+          echo "aapt2 = $AAPT"
+          $AAPT dump badging app/build/outputs/apk/debug/app-debug.apk \
+            | grep -E "^package:|versionCode|versionName"
+
       - name: Package APK zip
         run: |
+          AAPT=$(ls -1 $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
+          BADGING=$($AAPT dump badging app/build/outputs/apk/debug/app-debug.apk)
+          VER=$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          CODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+          echo "APK versionName=$VER versionCode=$CODE"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/youyi-reader-debug.apk
-          cd dist && zip -q youyi-reader-apk.zip youyi-reader-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/youyi-reader-v${VER}.apk"
+          printf 'versionName=%s\nversionCode=%s\nbuild=%s\ncommit=%s\n' \
+            "$VER" "$CODE" "${{ github.run_number }}" "${{ github.sha }}" > dist/VERSION.txt
+          cd dist && zip -q youyi-reader-apk.zip youyi-reader-v*.apk VERSION.txt
+          unzip -l youyi-reader-apk.zip
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -57,7 +72,7 @@ jobs:
           git rm -rf . > /dev/null 2>&1 || true
           mkdir -p apk
           cp dist/youyi-reader-apk.zip apk/
-          cp dist/youyi-reader-debug.apk apk/
+          cp dist/youyi-reader-v*.apk apk/
           git add apk
           git commit -m "build: APK ${{ github.run_number }}"
           git push --force origin apk-builds
