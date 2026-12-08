@@ -27,14 +27,28 @@ jobs:
           gradle-version: '8.10'
 
       - name: Build Debug APK
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Show APK version
+      - name: Show APK version and signature
         run: |
-          AAPT=$(ls -1 $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
-          echo "aapt2 = $AAPT"
+          BT=$(ls -1d $ANDROID_HOME/build-tools/* | tail -1)
+          AAPT="$BT/aapt2"
+          APKSIGNER="$BT/apksigner"
+          echo "== 版本 =="
           $AAPT dump badging app/build/outputs/apk/debug/app-debug.apk \
             | grep -E "^package:|versionCode|versionName"
+          echo "== 签名（固定密钥，SHA-256 指纹应每次构建保持一致）=="
+          if [ -x "$APKSIGNER" ]; then
+            $APKSIGNER verify --print-certs app/build/outputs/apk/debug/app-debug.apk \
+              | grep -E "Signer #1 certificate SHA-256|Signer #1 certificate DN" || true
+          else
+            echo "apksigner 不存在，跳过"
+          fi
 
       - name: Package APK zip
         run: |

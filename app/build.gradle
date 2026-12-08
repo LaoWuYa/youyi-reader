@@ -30,6 +30,37 @@ android {
     namespace 'com.youyi.reader'
     compileSdk 34
 
+    /*
+     * 固定签名（修复「新包与已装应用签名冲突、无法覆盖安装」）：
+     *
+     * GitHub Actions 每次都在全新 runner 上构建，Android 插件会自动生成一个
+     * 随机 debug 密钥 → 每个 APK 签名都不同 → 装到手机上会报
+     * 「软件包与现有软件包存在冲突 / 开发者签名有异常」，只能卸载重装。
+     *
+     * 这里改为使用固定密钥库（存放在 GitHub Secrets，CI 通过环境变量注入）：
+     *   SIGNING_KEYSTORE_BASE64 / SIGNING_STORE_PASSWORD / SIGNING_KEY_ALIAS / SIGNING_KEY_PASSWORD
+     * 未注入时（本地构建）回退到默认 debug 签名，不影响本地开发。
+     */
+    def keystoreB64 = System.getenv('SIGNING_KEYSTORE_BASE64')
+    def signingKeystore = null
+    if (keystoreB64 != null && !keystoreB64.trim().isEmpty()) {
+        signingKeystore = file("$buildDir/youyi-signing.p12")
+        signingKeystore.parentFile.mkdirs()
+        signingKeystore.bytes = java.util.Base64.getDecoder().decode(keystoreB64.trim())
+    }
+
+    signingConfigs {
+        if (signingKeystore != null) {
+            create('fixed') {
+                storeFile signingKeystore
+                storePassword System.getenv('SIGNING_STORE_PASSWORD')
+                keyAlias System.getenv('SIGNING_KEY_ALIAS')
+                keyPassword System.getenv('SIGNING_KEY_PASSWORD')
+                storeType 'PKCS12'
+            }
+        }
+    }
+
     defaultConfig {
         applicationId "com.youyi.reader"
         minSdk 26
@@ -41,9 +72,12 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            if (signingKeystore != null) signingConfig signingConfigs.fixed
         }
         debug {
             minifyEnabled false
+            // 关键：debug 包也必须用固定签名，否则同样无法覆盖安装
+            if (signingKeystore != null) signingConfig signingConfigs.fixed
         }
     }
     compileOptions {
