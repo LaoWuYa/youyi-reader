@@ -1,0 +1,31 @@
+name: Publish Existing APK Artifact
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original artifact zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/16153559296/zip" > youyi-reader-apk.zip
+          echo "dd7a187f720269c468d70dc0e3ea2c844e1ed7765a0b3eb560c0469390bee712  youyi-reader-apk.zip" | sha256sum -c -
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view debug-apk >/dev/null 2>&1; then
+            gh release upload debug-apk youyi-reader-apk.zip --clobber
+          else
+            gh release create debug-apk youyi-reader-apk.zip --title "右医阅读 Debug APK" --notes "来自 Actions run #1 的 youyi-reader-apk Artifact，保持原始 ZIP 校验值。"
+          fi
